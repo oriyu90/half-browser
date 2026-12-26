@@ -8,7 +8,7 @@ Android 向けの小さな Chromium ブラウザです。ふつうのブラウ�
 - ライセンス: MIT
 - リポジトリ: https://github.com/oriyu90/half-browser
 - 配布: https://github.com/oriyu90/half-browser/releases/latest
-- 紹介サイト: https://studio-rizi.pages.dev/projects/half-browser/
+- 紹介サイト: https://yukiorita.pages.dev/projects/half-browser/
 
 <p align="center">
   <img src="docs/images/icon-512.png" width="128" alt="Half-Browser のアイコン（半円のモチーフ）">
@@ -313,4 +313,4 @@ See [docs/PLAN.md](docs/PLAN.md) and the [ADRs](docs/ADR/) for design decisions.
 折田悠希（おりたゆうき / Yuki_Orita）
 - X: https://x.com/InovateofRIZI
 - Discord: https://discord.gg/x7KXhNTD8M
-- Website: https://studio-rizi.pages.dev/
+- Website: https://yukiorita.pages.dev/

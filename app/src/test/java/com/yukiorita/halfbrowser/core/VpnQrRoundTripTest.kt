@@ -95,7 +95,7 @@ class VpnQrRoundTripTest {
 
     @Test
     fun `a qr that is not a wireguard config is rejected by the parser`() {
-        val decoded = encodeThenDecode("https://studio-rizi.pages.dev/projects/half-browser/")
+        val decoded = encodeThenDecode("https://yukiorita.pages.dev/projects/half-browser/")
         assertTrue(VpnConfigParser.parse(decoded) !is VpnConfigResult.Ok)
     }
 }
