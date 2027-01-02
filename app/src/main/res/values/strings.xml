@@ -581,4 +581,27 @@
     <string name="vnc_sensitivity_value">Pointer sensitivity: %1$d%%</string>
     <string name="vnc_empty_hint">Add a VNC connection and it will appear as a tile on the home screen.</string>
     <string name="vnc_deleted">VNC connection deleted</string>
+    <string name="vnc_input_direct_swipe">Direct (swipe scroll)</string>
+    <string name="vnc_input_direct_drag">Direct (drag pan)</string>
+    <string name="vnc_input_single">Single-handed</string>
+    <string name="vnc_scaling">Scaling</string>
+    <string name="vnc_scaling_cycle">Scaling mode</string>
+    <string name="vnc_scaling_zoomable">Zoomable</string>
+    <string name="vnc_scaling_fit">Fit to screen</string>
+    <string name="vnc_scaling_one_to_one">One to one</string>
+    <string name="vnc_info">Connection info</string>
+    <string name="vnc_info_host">Host</string>
+    <string name="vnc_info_server">Server</string>
+    <string name="vnc_info_security">Security</string>
+    <string name="vnc_info_size">Desktop size</string>
+    <string name="vnc_extra_keys_show">Show extra keys</string>
+    <string name="vnc_extra_keys_hide">Hide</string>
+    <string name="vnc_back_as_escape">Back key sends Escape</string>
+    <string name="vnc_view_only">View only (ignore input)</string>
+    <string name="vnc_single_left">Left-button drag</string>
+    <string name="vnc_single_right">Right-button drag</string>
+    <string name="vnc_single_middle">Middle-button drag</string>
+    <string name="vnc_single_scroll">Scrolling</string>
+    <string name="vnc_single_zoom">Zooming</string>
+    <string name="vnc_single_cancel">Cancel</string>
 </resources>

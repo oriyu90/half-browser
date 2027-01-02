@@ -23,12 +23,46 @@ enum class VncColorDepth {
     COLOR16,
 }
 
+/** bVNC-compatible pointer input modes. */
+enum class VncInputMode {
+    /** Relative movement with acceleration (bVNC TOUCHPAD_MODE). */
+    TOUCHPAD,
+
+    /** Absolute movement; two-finger swipe scrolls; fling pans when zoomed. */
+    DIRECT_SWIPE_PAN,
+
+    /** Absolute movement; long-press pans when zoomed. */
+    DIRECT_DRAG_PAN,
+
+    /** One-thumb operation with an action cluster on long-press. */
+    SINGLE_HANDED,
+}
+
+/** bVNC-compatible scaling modes. */
+enum class VncScalingMode {
+    /** Pinch zoom + pan (bVNC Zoomable), the default. */
+    ZOOMABLE,
+
+    /** Always fit the whole desktop (bVNC FitToScreen); pinch disabled. */
+    FIT_TO_SCREEN,
+
+    /** 1:1 pixels (bVNC OneToOne). */
+    ONE_TO_ONE,
+}
+
 @Serializable
 data class VncInputDefaults(
+    /** Legacy flag kept so older stored profiles still decode. */
     val touchpadMode: Boolean = true,
+    val inputMode: VncInputMode = VncInputMode.TOUCHPAD,
+    val scalingMode: VncScalingMode = VncScalingMode.ZOOMABLE,
     val sensitivityPercent: Int = 100,
     val autoReconnect: Boolean = true,
     val clipboardSync: Boolean = true,
+    /** Hardware/system Back sends Escape to the server (bVNC behaviour). */
+    val backAsEscape: Boolean = true,
+    /** Ignore pointer/keyboard input (still allows pan/zoom gestures). */
+    val viewOnly: Boolean = false,
 )
 
 /**

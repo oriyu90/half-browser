@@ -105,6 +105,9 @@ object VncKeys {
     const val XK_CAPS_LOCK = 0xFFE5
     const val XK_META_L = 0xFFE7
     const val XK_META_R = 0xFFE8
+    /** Android META (Windows/Command) keys map to Super in bVNC. */
+    const val XK_SUPER_L = 0xFFEB
+    const val XK_SUPER_R = 0xFFEC
     const val XK_ALT_L = 0xFFE9
     const val XK_ALT_R = 0xFFEA
 
@@ -161,8 +164,8 @@ object VncKeys {
             KEYCODE_CTRL_RIGHT -> XK_CONTROL_R
             KEYCODE_ALT_LEFT -> XK_ALT_L
             KEYCODE_ALT_RIGHT -> XK_ALT_R
-            KEYCODE_META_LEFT -> XK_META_L
-            KEYCODE_META_RIGHT -> XK_META_R
+            KEYCODE_META_LEFT -> XK_SUPER_L
+            KEYCODE_META_RIGHT -> XK_SUPER_R
             KEYCODE_CAPS_LOCK -> XK_CAPS_LOCK
             KEYCODE_MINUS -> 0x2D
             KEYCODE_EQUALS -> 0x3D
@@ -195,6 +198,34 @@ object VncKeys {
     }
 
     fun keysymForChar(ch: Char): Int? = unicodeToKeysym(ch.code)
+
+    /**
+     * Linux evdev scan codes (as reported by `KeyEvent.getScanCode()`) for
+     * keyboards that report KEYCODE_UNKNOWN. Values follow the standard
+     * input event codes used by bVNC's SCAN_* table.
+     */
+    fun keysymForScanCode(scanCode: Int): Int? = when (scanCode) {
+        1 -> XK_ESCAPE
+        29 -> XK_CONTROL_L
+        97 -> XK_CONTROL_R
+        in 59..68 -> 0xFFBE + (scanCode - 59) // F1..F10
+        87 -> 0xFFC8 // F11
+        88 -> 0xFFC9 // F12
+        102 -> XK_HOME
+        103 -> XK_UP
+        105 -> XK_LEFT
+        106 -> XK_RIGHT
+        108 -> XK_DOWN
+        109 -> XK_PRIOR
+        104 -> XK_NEXT
+        110 -> XK_HOME
+        111 -> XK_DELETE
+        119 -> XK_DELETE
+        118 -> XK_INSERT
+        127 -> XK_PRIOR
+        153 -> XK_NEXT
+        else -> null
+    }
 
     /** F1..F12 keysyms for the on-screen key row. */
     val FUNCTION_KEYS: List<Int> = (0xFFBE..0xFFC9).toList()

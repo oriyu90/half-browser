@@ -48,7 +48,7 @@ class VncKeysTest {
         assertTrue(VncKeys.isModifierKeyCode(VncKeys.KEYCODE_SHIFT_RIGHT))
         assertEquals(VncKeys.XK_CONTROL_L, VncKeys.keysymForKeyCode(VncKeys.KEYCODE_CTRL_LEFT))
         assertEquals(VncKeys.XK_ALT_L, VncKeys.keysymForKeyCode(VncKeys.KEYCODE_ALT_LEFT))
-        assertEquals(VncKeys.XK_META_R, VncKeys.keysymForKeyCode(VncKeys.KEYCODE_META_RIGHT))
+        assertEquals(VncKeys.XK_SUPER_R, VncKeys.keysymForKeyCode(VncKeys.KEYCODE_META_RIGHT))
     }
 
     @Test
@@ -58,6 +58,16 @@ class VncKeysTest {
         assertEquals(0x01003042, VncKeys.unicodeToKeysym(0x3042)) // あ
         assertNull(VncKeys.unicodeToKeysym(0))
         assertNull(VncKeys.unicodeToKeysym(-1))
+    }
+
+    @Test
+    fun `scan codes map to keysyms`() {
+        assertEquals(VncKeys.XK_ESCAPE, VncKeys.keysymForScanCode(1))
+        assertEquals(VncKeys.XK_CONTROL_L, VncKeys.keysymForScanCode(29))
+        assertEquals(0xFFBE, VncKeys.keysymForScanCode(59))
+        assertEquals(0xFFC9, VncKeys.keysymForScanCode(88))
+        assertEquals(VncKeys.XK_UP, VncKeys.keysymForScanCode(103))
+        assertNull(VncKeys.keysymForScanCode(9999))
     }
 
     @Test

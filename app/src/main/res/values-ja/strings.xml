@@ -581,4 +581,27 @@
     <string name="vnc_sensitivity_value">ポインタ感度: %1$d%%</string>
     <string name="vnc_empty_hint">VNC接続を追加すると、ホーム画面にタイルとして表示されます。</string>
     <string name="vnc_deleted">VNC接続を削除しました</string>
+    <string name="vnc_input_direct_swipe">ダイレクト（スワイプスクロール）</string>
+    <string name="vnc_input_direct_drag">ダイレクト（ドラッグパン）</string>
+    <string name="vnc_input_single">片手モード</string>
+    <string name="vnc_scaling">表示倍率</string>
+    <string name="vnc_scaling_cycle">表示モード切替</string>
+    <string name="vnc_scaling_zoomable">ズーム可能</string>
+    <string name="vnc_scaling_fit">画面に合わせる</string>
+    <string name="vnc_scaling_one_to_one">1:1</string>
+    <string name="vnc_info">接続情報</string>
+    <string name="vnc_info_host">ホスト</string>
+    <string name="vnc_info_server">サーバー</string>
+    <string name="vnc_info_security">セキュリティ</string>
+    <string name="vnc_info_size">画面サイズ</string>
+    <string name="vnc_extra_keys_show">拡張キーを表示</string>
+    <string name="vnc_extra_keys_hide">隠す</string>
+    <string name="vnc_back_as_escape">戻るキーでEscを送信</string>
+    <string name="vnc_view_only">表示のみ（入力を無視）</string>
+    <string name="vnc_single_left">左ドラッグ</string>
+    <string name="vnc_single_right">右ドラッグ</string>
+    <string name="vnc_single_middle">中ドラッグ</string>
+    <string name="vnc_single_scroll">スクロール</string>
+    <string name="vnc_single_zoom">ズーム</string>
+    <string name="vnc_single_cancel">キャンセル</string>
 </resources>

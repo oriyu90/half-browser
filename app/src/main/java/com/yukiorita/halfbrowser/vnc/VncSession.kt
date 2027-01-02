@@ -161,6 +161,7 @@ class VncSession(
     fun start() {
         if (job?.isActive == true) return
         userClosed = false
+        ensureSendLoop()
         job = scope.launch { connectLoop() }
     }
 
@@ -168,6 +169,8 @@ class VncSession(
         userClosed = true
         tlsAnswer?.complete(false)
         job?.cancel()
+        sendJob?.cancel()
+        sendJob = null
         closeConnection()
         _uiState.value = _uiState.value.copy(
             state = VncConnectionState.DISCONNECTED,
@@ -187,8 +190,11 @@ class VncSession(
         kotlinx.coroutines.channels.Channel.UNLIMITED,
     )
 
-    init {
-        scope.launch {
+    private var sendJob: Job? = null
+
+    private fun ensureSendLoop() {
+        if (sendJob?.isActive == true) return
+        sendJob = scope.launch {
             for (op in sendQueue) {
                 runCatching(op)
             }
@@ -267,7 +273,7 @@ class VncSession(
             } catch (throwable: Throwable) {
                 closeConnection()
                 if (userClosed) break
-                val message = throwable.message ?: throwable.javaClass.simpleName
+                val message = shortReason(throwable)
                 if (attempt >= maxAttempts) {
                     _uiState.value = _uiState.value.copy(
                         state = VncConnectionState.ERROR,
@@ -377,6 +383,37 @@ class VncSession(
     private fun closeConnection() {
         runCatching { connection?.close() }
         connection = null
+    }
+
+    /** Short, user-presentable connection failure reason (no stack text). */
+    private fun shortReason(throwable: Throwable): String {
+        var cause: Throwable = throwable
+        while (cause.cause != null && cause.cause !== cause) {
+            // Unwrap one level of JSSE/runtime wrapping to find the root.
+            if (cause.cause is java.io.IOException ||
+                cause.cause is RfbException ||
+                cause.cause is RfbAuthFailedException
+            ) {
+                // keep the outer message for auth failures
+                if (cause is RfbAuthFailedException) break
+            }
+            cause = cause.cause!!
+            if (cause is java.io.IOException) break
+        }
+        return when (cause) {
+            is java.net.ConnectException -> "Connection refused"
+            is java.net.SocketTimeoutException -> "Connection timed out"
+            is java.net.UnknownHostException -> "Unknown host"
+            is RfbAuthFailedException -> cause.message ?: "Authentication failed"
+            is TlsUntrustedException -> "Untrusted certificate"
+            is RfbException -> cause.message ?: "Connection failed"
+            is java.io.IOException -> "Network error"
+            else -> (cause.message ?: cause.javaClass.simpleName)
+                .replace(Regex("://[^\\s]+"), "://…")
+                .split("\n").firstOrNull().orEmpty()
+                .take(120)
+                .ifBlank { "Connection failed" }
+        }
     }
 
     private fun backoffMs(attempt: Int): Long =
