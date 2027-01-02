@@ -32,10 +32,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Monitor
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -43,6 +46,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -86,6 +91,8 @@ import com.yukiorita.halfbrowser.core.Bookmark
 import com.yukiorita.halfbrowser.core.BookmarkIcons
 import com.yukiorita.halfbrowser.core.GridColumns
 import com.yukiorita.halfbrowser.core.UrlNormalizer
+import com.yukiorita.halfbrowser.core.VncProfile
+import com.yukiorita.halfbrowser.ui.vnc.VncEditorDialog
 import com.yukiorita.halfbrowser.shortcuts.BookmarkShortcuts
 import com.yukiorita.halfbrowser.work.WatchScheduler
 import com.yukiorita.halfbrowser.ui.components.BookmarkEditorDialog
@@ -101,11 +108,14 @@ fun HomeScreen(
     onOpenRequest: (url: String, bookmarkId: String?) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenDownloads: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val settings by container.settings.settings.collectAsStateWithLifecycle()
     val bookmarks by container.bookmarks.items.collectAsStateWithLifecycle()
     val watches by container.siteWatch.watches.collectAsStateWithLifecycle()
+    val downloadRecords by container.downloadsStore.items.collectAsStateWithLifecycle()
+    val vncProfiles by container.vncStore.profiles.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -113,6 +123,9 @@ fun HomeScreen(
     var editingTarget by remember { mutableStateOf<EditingTarget?>(null) }
     var menuTarget by remember { mutableStateOf<Bookmark?>(null) }
     var deleteTarget by remember { mutableStateOf<Bookmark?>(null) }
+    var vncMenuTarget by remember { mutableStateOf<VncProfile?>(null) }
+    var vncEditTarget by remember { mutableStateOf<VncProfile?>(null) }
+    var vncDeleteTarget by remember { mutableStateOf<VncProfile?>(null) }
 
     LaunchedEffect(bookmarks) {
         BookmarkShortcuts.syncDynamic(context, bookmarks)
@@ -212,6 +225,21 @@ fun HomeScreen(
                             contentDescription = stringResource(R.string.cd_history),
                         )
                     }
+                    IconButton(onClick = onOpenDownloads) {
+                        BadgedBox(
+                            badge = {
+                                val active = downloadRecords.count { it.isActive }
+                                if (active > 0) {
+                                    Badge { Text(active.toString()) }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                Icons.Filled.FileDownload,
+                                contentDescription = stringResource(R.string.cd_downloads),
+                            )
+                        }
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             Icons.Filled.Settings,
@@ -277,11 +305,12 @@ fun HomeScreen(
                         )
                     }
 
-                    if (bookmarks.isEmpty()) {
+                    if (bookmarks.isEmpty() && vncProfiles.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             EmptyState(onAdd = { editingTarget = EditingTarget(null, "") })
                         }
                     } else {
+                        if (bookmarks.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(
                                 modifier = Modifier
@@ -301,6 +330,7 @@ fun HomeScreen(
                                 )
                             }
                         }
+                        }
                         items(bookmarks, key = { it.id }) { bookmark ->
                             val icon = remember(bookmark.icon) {
                                 container.favicons.load(bookmark)?.asImageBitmap()
@@ -319,6 +349,34 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
+                        }
+                        if (vncProfiles.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.vnc_section_connections),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = vncProfiles.size.toString(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            items(vncProfiles, key = { "vnc-" + it.id }) { profile ->
+                                VncTile(
+                                    profile = profile,
+                                    onClick = { container.requestVnc(profile.id) },
+                                    onLongClick = { vncMenuTarget = profile },
+                                )
+                            }
                         }
                     }
                 }
@@ -464,6 +522,93 @@ fun HomeScreen(
         )
     }
 
+    vncMenuTarget?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { vncMenuTarget = null },
+            title = { Text(profile.tileLabel) },
+            text = {
+                Column {
+                    MenuRow(
+                        icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                        label = stringResource(R.string.vnc_connect),
+                        onClick = {
+                            vncMenuTarget = null
+                            container.requestVnc(profile.id)
+                        },
+                    )
+                    MenuRow(
+                        icon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        label = stringResource(R.string.home_menu_edit),
+                        onClick = {
+                            vncMenuTarget = null
+                            vncEditTarget = profile
+                        },
+                    )
+                    MenuRow(
+                        icon = {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        label = stringResource(R.string.home_menu_delete),
+                        labelColor = MaterialTheme.colorScheme.error,
+                        onClick = {
+                            vncMenuTarget = null
+                            vncDeleteTarget = profile
+                        },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vncMenuTarget = null }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
+    }
+
+    vncDeleteTarget?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { vncDeleteTarget = null },
+            title = { Text(stringResource(R.string.vnc_delete_title)) },
+            text = { Text(profile.tileLabel) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        container.vncStore.delete(profile.id)
+                        vncDeleteTarget = null
+                        message(R.string.vnc_deleted)
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.action_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { vncDeleteTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    vncEditTarget?.let { profile ->
+        VncEditorDialog(
+            initial = profile,
+            onDismiss = { vncEditTarget = null },
+            onSave = { updated ->
+                if (!container.vncStore.update(updated)) {
+                    message(R.string.vnc_save_failed)
+                }
+                vncEditTarget = null
+            },
+        )
+    }
+
     editingTarget?.let { target ->
         BookmarkEditorDialog(
             initial = target.bookmark,
@@ -560,6 +705,47 @@ private fun EmptyState(onAdd: () -> Unit) {
         TextButton(onClick = onAdd) {
             Text(stringResource(R.string.home_add_bookmark))
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VncTile(
+    profile: VncProfile,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF334155)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Monitor,
+                contentDescription = stringResource(R.string.vnc_title),
+                tint = Color.White,
+                modifier = Modifier.size(44.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = profile.tileLabel,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

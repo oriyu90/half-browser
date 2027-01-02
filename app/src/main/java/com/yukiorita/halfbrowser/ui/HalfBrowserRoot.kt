@@ -11,6 +11,8 @@ import com.yukiorita.halfbrowser.AppContainer
 import com.yukiorita.halfbrowser.NavEvent
 import com.yukiorita.halfbrowser.core.NavigationRequest
 import com.yukiorita.halfbrowser.ui.browser.BrowserScreen
+import com.yukiorita.halfbrowser.ui.downloads.DownloadsScreen
+import com.yukiorita.halfbrowser.ui.vnc.VncScreen
 import com.yukiorita.halfbrowser.ui.history.HistoryScreen
 import com.yukiorita.halfbrowser.ui.home.HomeScreen
 import com.yukiorita.halfbrowser.ui.settings.SettingsScreen
@@ -21,6 +23,8 @@ private object Routes {
     const val BROWSER = "browser"
     const val SETTINGS = "settings"
     const val HISTORY = "history"
+    const val DOWNLOADS = "downloads"
+    const val VNC = "vnc"
 }
 
 @Composable
@@ -51,6 +55,12 @@ fun HalfBrowserRoot(container: AppContainer) {
                         NavEvent.SETTINGS -> nav.navigate(Routes.SETTINGS) {
                             launchSingleTop = true
                         }
+                        NavEvent.DOWNLOADS -> nav.navigate(Routes.DOWNLOADS) {
+                            launchSingleTop = true
+                        }
+                        NavEvent.VNC -> nav.navigate(Routes.VNC) {
+                            launchSingleTop = true
+                        }
                     }
                 }
             }
@@ -62,6 +72,7 @@ fun HalfBrowserRoot(container: AppContainer) {
                         onOpenRequest = { url, bookmarkId -> container.requestOpen(url, bookmarkId) },
                         onOpenSettings = { container.requestSettings() },
                         onOpenHistory = { nav.navigate(Routes.HISTORY) { launchSingleTop = true } },
+                        onOpenDownloads = { container.requestDownloads() },
                     )
                 }
                 composable(Routes.BROWSER) {
@@ -76,6 +87,7 @@ fun HalfBrowserRoot(container: AppContainer) {
                             container = container,
                             onHome = { container.requestHome() },
                             onOpenSettings = { container.requestSettings() },
+                            onOpenDownloads = { container.requestDownloads() },
                         )
                     }
                 }
@@ -88,6 +100,25 @@ fun HalfBrowserRoot(container: AppContainer) {
                             nav.popBackStack(Routes.HOME, inclusive = false)
                         },
                     )
+                }
+                composable(Routes.DOWNLOADS) {
+                    DownloadsScreen(
+                        container = container,
+                        onBack = { nav.popBackStack() },
+                    )
+                }
+                composable(Routes.VNC) {
+                    val profileId by container.vncProfileId.collectAsStateWithLifecycle()
+                    val profile = profileId?.let { container.vncStore.find(it) }
+                    if (profile == null) {
+                        LaunchedEffect(Unit) { nav.popBackStack(Routes.HOME, inclusive = false) }
+                    } else {
+                        VncScreen(
+                            container = container,
+                            profile = profile,
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
                 }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(

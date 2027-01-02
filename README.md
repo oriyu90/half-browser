@@ -5,7 +5,7 @@ Android 向けの小さな Chromium ブラウザです。ふつうのブラウ�
 **HTTP 認証のユーザー名・パスワード**を端末内で暗号化して保存・自動入力できます。
 
 - 作者: 折田悠希 / Yuki_Orita
-- ライセンス: MIT
+- ライセンス: GPL-3.0（v2.0.0 から。VNCクライアントは bVNC/TigerVNC 系のプロトコル実装を取り込んだため）
 - リポジトリ: https://github.com/oriyu90/half-browser
 - 配布: https://github.com/oriyu90/half-browser/releases/latest
 - 紹介サイト: https://yukiorita.pages.dev/projects/half-browser/
@@ -45,8 +45,10 @@ Android 向けの小さな Chromium ブラウザです。ふつうのブラウ�
 | アプリ内 VPN | WireGuard プロファイルを登録し、**このアプリの通信だけ**をトンネルに通します（他のアプリは通常回線）。プロファイルは Android Keystore で暗号化して保存し、バックアップ対象外です。ホーム下部から接続・切断・再接続ができます。 |
 | VPN の疎通表示 | トンネルが上がっているかだけでなく、**サーバーが応答しているか**（ハンドシェイクの鮮度）を表示します。ホームのバッジは応答を確認できたときだけ緑になり、確認中・応答なし・再接続中を区別します。タップで最終ハンドシェイク・最終確認の詳細を表示します。 |
 | VPN の復帰時再接続 | アプリを開くたびに VPN の疎通を確認し、応答していなければ自動で再接続します（設定で OFF 可、Android の許可ダイアログは出ません）。バックグラウンドでも 15 分ごとに確認します。アイドル時の切断を防ぐため PersistentKeepalive と MTU を実行時に補正します。 |
-| 設定のタブ化 | 表示 / 閲覧 / サイトの権限 / 通知 / セキュリティ / VPN / バックアップ / このアプリ の 8 タブ。 |
-| WebView 互換 | 古い Android System WebView 向けに `Promise.withResolvers` / `AbortSignal.any` などの標準 API シムをページ読込前に注入。設定に WebView のバージョンを表示します。 |
+| VNC クライアント | 設定 → VNC で接続先（名前・ホスト・ポート・パスワード）を登録すると、ホームに「名前+VNC」のタイルとして並びます。タッチパッド / ダイレクトの2つの入力モード、ピンチズーム、2本指スクロール、長押し右クリック、Esc/Ctrl/Alt/F1–F12/矢印などの拡張キー行、外部キーボード（Fキー含む）の完全対応。Tight / ZRLE / Hextile / RRE / CopyRect の高速エンコーディングで低遅延。VNCパスワード認証と VeNCrypt（TLS）暗号化に対応し、クリップボードも同期します。プロファイルは端末内で暗号化保存し、バックアップには含みません。 |
+| ダウンロード | Cookie・証明書ピン・Basic認証を引き継いでダウンロードし、公開の Downloads フォルダに保存します。`blob:` / `data:` の生成ファイルにも対応。進捗・通知・一覧・再試行（続きから再開）ができます。 |
+| 設定のタブ化 | 表示 / 閲覧 / サイトの権限 / 通知 / セキュリティ / VPN / VNC / バックアップ / このアプリ の 9 タブ。 |
+| WebView 互換 | 古い Android System WebView 向けに `Promise.withResolvers` / `AbortSignal.any` などの標準 API シムをページ読込前に注入。設定に WebView の提供元パッケージとバージョンを表示し、実際の提供元（Android System WebView / Chrome）のストアページへアップデート確認に進めます。 |
 | プライバシー | 広告・解析・アカウントなし。JavaScript ブリッジなし。`file://` / `content://` アクセス無効。第三者の Cookie 無効。カメラ・マイク・位置情報はサイトごとに都度確認し、許可した訪問中のみ有効です。 |
 
 ### 画面
@@ -151,14 +153,30 @@ compatibility shims for older Android System WebView builds, automatic site icon
 (with a monogram fallback), an in-app WireGuard VPN that routes only this app's traffic, a home-screen
 VPN status badge that shows whether the server is actually answering (not just whether the tunnel is
 up), automatic VPN reconnection when the tunnel goes stale after sleep or in the background,
+a built-in VNC client (bVNC-style touchpad/direct input, function-key and hardware-keyboard support,
+Tight/ZRLE encodings, VNC auth + VeNCrypt/TLS) whose profiles appear as “name+VNC” tiles on the home grid,
+a download engine that reuses the browser's cookies, certificate pins and credentials (including blob: downloads),
 and a full Japanese/English UI.
 Search engines:
 Google, DuckDuckGo, Brave, Ecosia, Kagi and Mojeek.
 
-Requires Android 8.0 (API 26) or later. MIT licensed. No ads, analytics, or accounts.
+Requires Android 8.0 (API 26) or later. GPL-3.0 licensed (since v2.0.0; the VNC client incorporates bVNC/TigerVNC-lineage protocol code). No ads, analytics, or accounts.
 See [docs/PLAN.md](docs/PLAN.md) and the [ADRs](docs/ADR/) for design decisions.
 
 ## 変更履歴
+
+### v2.0.0（2027-01-02）
+
+- **VNC クライアントを統合**。設定 → VNC で接続先を登録するとホームに「名前+VNC」タイルが並びます。
+  bVNC 系の操作感（タッチパッド/ダイレクト、ピンチズーム、2本指スクロール、長押し右クリック、
+  拡張キー行と F1–F12、外部キーボード完全対応）と Tight/ZRLE 等の高速エンコーディングを実装。
+  VNC認証 + VeNCrypt（TLS）に対応します。これに伴いライセンスは MIT から **GPL-3.0** に変更しました（ADR-0023）。
+- **ダウンロードを刷新**。従来の DownloadManager 任せをやめ、Cookie・証明書ピン・Basic認証を引き継ぐ
+  アプリ内エンジンに置き換えました。自己署名サイトやログイン必須サイトからもDLでき、
+  `blob:` / `data:` の生成ファイル、進捗通知、一覧画面、続きからの再試行に対応します（ADR-0024）。
+- **WebView（Chromiumエンジン）の更新案内を改善**。設定 → このアプリ で提供元パッケージ
+  （Android System WebView / Chrome）とバージョンを表示し、実際の提供元のストアページへ
+  アップデート確認に進めるようにしました。androidx.webkit を 1.18.0 に更新しています。
 
 ### v1.9.0（2026-11-11）
 

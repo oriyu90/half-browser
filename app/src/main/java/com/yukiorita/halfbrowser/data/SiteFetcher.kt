@@ -5,21 +5,12 @@ import com.yukiorita.halfbrowser.core.Bookmark
 import com.yukiorita.halfbrowser.core.FaviconRules
 import com.yukiorita.halfbrowser.core.SiteContent
 import com.yukiorita.halfbrowser.core.StoredCredential
-import com.yukiorita.halfbrowser.core.TrustPolicy
 import com.yukiorita.halfbrowser.core.TrustedSite
 import com.yukiorita.halfbrowser.core.WatchRules
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.KeyStore
-import java.security.cert.CertificateException
-import java.security.cert.X509Certificate
-import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.TrustManagerFactory
-import javax.net.ssl.X509TrustManager
 
 sealed interface FetchResult {
     data class Success(
@@ -43,6 +34,8 @@ sealed interface FetchResult {
 class SiteFetcher(
     private val trust: TrustRepository,
     private val credentials: CredentialStore,
+    /** Supplies a current-Chrome User-Agent (derived from the installed WebView). */
+    private val userAgentProvider: () -> String = { USER_AGENT },
 ) {
 
     fun fetch(bookmark: Bookmark): FetchResult {
@@ -136,12 +129,11 @@ class SiteFetcher(
                 readTimeout = ICON_TIMEOUT_MS
                 instanceFollowRedirects = true
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("User-Agent", userAgentProvider())
                 setRequestProperty("Accept", "image/*,*/*;q=0.5")
             }
-            if (connection is HttpsURLConnection && pin != null) {
-                connection.sslSocketFactory = sslContext(pin).socketFactory
-                connection.hostnameVerifier = hostnameVerifier(pin)
+            if (connection is HttpsURLConnection) {
+                PinnedSsl.applyTo(connection, pin)
             }
             if (connection.responseCode !in 200..299) return null
             val length = connection.contentLengthLong
@@ -180,7 +172,7 @@ class SiteFetcher(
                 readTimeout = WatchRules.TIMEOUT_MS
                 instanceFollowRedirects = true
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("User-Agent", userAgentProvider())
                 setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
                 setRequestProperty("Accept-Language", "ja,en;q=0.8")
                 if (credential != null) {
@@ -191,9 +183,8 @@ class SiteFetcher(
                     setRequestProperty("Authorization", "Basic $token")
                 }
             }
-            if (connection is HttpsURLConnection && pin != null) {
-                connection.sslSocketFactory = sslContext(pin).socketFactory
-                connection.hostnameVerifier = hostnameVerifier(pin)
+            if (connection is HttpsURLConnection) {
+                PinnedSsl.applyTo(connection, pin)
             }
 
             val code = connection.responseCode
@@ -215,52 +206,6 @@ class SiteFetcher(
             )
         } finally {
             runCatching { connection?.disconnect() }
-        }
-    }
-
-    private fun sslContext(pin: TrustedSite): SSLContext {
-        val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-        factory.init(null as KeyStore?)
-        val system = factory.trustManagers.filterIsInstance<X509TrustManager>().firstOrNull()
-            ?: throw IllegalStateException("no system trust manager")
-        val custom = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-                system.checkClientTrusted(chain, authType)
-            }
-
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-                try {
-                    system.checkServerTrusted(chain, authType)
-                    return
-                } catch (_: CertificateException) {
-                    // Fall through to the pinned certificate.
-                }
-                val leaf = chain?.firstOrNull() ?: throw CertificateException("no certificate")
-                val fingerprint = TrustPolicy.fingerprintOf(leaf)
-                if (TrustPolicy.normalizeFingerprint(fingerprint) !=
-                    TrustPolicy.normalizeFingerprint(pin.fingerprintSha256)
-                ) {
-                    throw CertificateException("pinned certificate mismatch")
-                }
-            }
-
-            override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers
-        }
-        return SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf<TrustManager>(custom), null)
-        }
-    }
-
-    private fun hostnameVerifier(pin: TrustedSite): HostnameVerifier = HostnameVerifier { hostname, session ->
-        if (HttpsURLConnection.getDefaultHostnameVerifier().verify(hostname, session)) {
-            true
-        } else {
-            runCatching {
-                val leaf = session.peerCertificates.firstOrNull() as? X509Certificate
-                    ?: return@runCatching false
-                TrustPolicy.normalizeFingerprint(TrustPolicy.fingerprintOf(leaf)) ==
-                    TrustPolicy.normalizeFingerprint(pin.fingerprintSha256)
-            }.getOrDefault(false)
         }
     }
 

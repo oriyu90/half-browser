@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
@@ -80,6 +81,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -130,6 +132,7 @@ import com.yukiorita.halfbrowser.AppContainer
 import com.yukiorita.halfbrowser.BuildConfig
 import com.yukiorita.halfbrowser.R
 import com.yukiorita.halfbrowser.core.Bookmark
+import com.yukiorita.halfbrowser.core.DownloadRules
 import com.yukiorita.halfbrowser.core.NavigationRequest
 import com.yukiorita.halfbrowser.core.SitePermissionKind
 import com.yukiorita.halfbrowser.core.SitePermissions
@@ -156,6 +159,7 @@ fun BrowserScreen(
     container: AppContainer,
     onHome: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenDownloads: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val toast: (String) -> Unit = remember(context) {
@@ -200,6 +204,7 @@ fun BrowserScreen(
     var pendingFormLogin by remember { mutableStateOf<FormLoginTarget?>(null) }
     var bookmarksOpen by remember { mutableStateOf(false) }
     var pendingNotificationPrompt by remember { mutableStateOf<NotifyPrompt?>(null) }
+    var pendingDownload by remember { mutableStateOf<PendingDownload?>(null) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -556,6 +561,14 @@ fun BrowserScreen(
                             }
                         },
                     )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.browser_menu_downloads)) },
+                        leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onOpenDownloads()
+                        },
+                    )
                     HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.browser_menu_settings)) },
@@ -594,6 +607,7 @@ fun BrowserScreen(
                     onNotificationPrompt = { origin, decide ->
                         pendingNotificationPrompt = NotifyPrompt(origin, decide)
                     },
+                    onDownloadRequested = { pendingDownload = it },
                 )
                 state.error?.let { error ->
                     BrowserErrorPane(
@@ -792,6 +806,57 @@ fun BrowserScreen(
             onResult = { result ->
                 state.jsDialog = null
                 dialog.settle(result)
+            },
+        )
+    }
+
+    pendingDownload?.let { pending ->
+        var nameField by remember(pending.url, pending.suggestedName) {
+            mutableStateOf(pending.suggestedName)
+        }
+        AlertDialog(
+            onDismissRequest = { pendingDownload = null },
+            title = { Text(stringResource(R.string.download_confirm_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = nameField,
+                        onValueChange = { nameField = it },
+                        label = { Text(stringResource(R.string.download_confirm_filename)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = stringResource(R.string.download_confirm_saved_to),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val chosen = DownloadRules.ensureExtension(
+                            DownloadRules.sanitizeFileName(nameField),
+                            pending.mimeType,
+                        )
+                        container.downloads.enqueueHttp(
+                            url = pending.url,
+                            refererUrl = pending.refererUrl,
+                            fileName = chosen,
+                            mimeType = pending.mimeType,
+                        )
+                        toast(context.getString(R.string.toast_download_started))
+                        pendingDownload = null
+                    },
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDownload = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
@@ -1389,6 +1454,7 @@ private fun WebViewHost(
     toast: (String) -> Unit,
     onSettingsRequested: () -> Unit,
     onNotificationPrompt: (String, (Boolean) -> Unit) -> Unit,
+    onDownloadRequested: (PendingDownload) -> Unit,
 ) {
     // Page surface stays white, like desktop browsers. Painting it with the app's
     // dark surface made ordinary pages (black text, no background) unreadable.
@@ -1409,6 +1475,7 @@ private fun WebViewHost(
                 setBackgroundColor(backgroundColor)
                 configureWebView(this, textZoomPercent, darkTheme)
                 state.defaultUserAgent = this.settings.userAgentString.orEmpty()
+                container.liveUserAgent = state.defaultUserAgent
                 webViewClient = HalfBrowserWebViewClient(
                     context = context,
                     state = state,
@@ -1431,13 +1498,50 @@ private fun WebViewHost(
                 )
                 webChromeClient = HalfBrowserChromeClient(state, container)
                 setDownloadListener(DownloadListener { url, _, contentDisposition, mimeType, _ ->
-                    val started = enqueueDownload(context, url, contentDisposition, mimeType)
-                    toast(
-                        context.getString(
-                            if (started) R.string.toast_download_started else R.string.toast_download_failed,
-                        ),
-                    )
+                    val suggested = DownloadRules.guessFileName(url, contentDisposition, mimeType)
+                    when {
+                        DownloadRules.isBlobUrl(url) -> {
+                            val host = runCatching { Uri.parse(state.currentUrl).host }
+                                .getOrNull().orEmpty()
+                            container.downloads.enqueueBlob(this, url, suggested, mimeType, host)
+                            toast(context.getString(R.string.toast_download_started))
+                        }
+                        DownloadRules.isDataUrl(url) -> {
+                            val payload = DownloadRules.decodeDataUrl(url)
+                            if (payload == null) {
+                                toast(context.getString(R.string.toast_download_failed))
+                            } else {
+                                val host = runCatching { Uri.parse(state.currentUrl).host }
+                                    .getOrNull().orEmpty()
+                                val name = DownloadRules.ensureExtension(
+                                    DownloadRules.sanitizeFileName(suggested), payload.mimeType,
+                                )
+                                container.downloads.enqueueInlineBytes(
+                                    name, payload.mimeType, payload.bytes, host,
+                                )
+                                toast(context.getString(R.string.toast_download_started))
+                            }
+                        }
+                        DownloadRules.isWebUrl(url) -> {
+                            onDownloadRequested(PendingDownload(
+                                url = url,
+                                suggestedName = suggested,
+                                mimeType = mimeType,
+                                refererUrl = state.currentUrl,
+                            ))
+                        }
+                        else -> toast(context.getString(R.string.toast_download_failed))
+                    }
                 })
+                // Permanent (inert without a live token) bridge used only to
+                // stream blob: downloads out of the page. Registered here,
+                // at creation, so it is visible to page JS without a race.
+                runCatching {
+                    addJavascriptInterface(
+                        com.yukiorita.halfbrowser.data.DownloadEngine.BlobBridgeRegistry,
+                        "__HBDownload",
+                    )
+                }
                 installDocumentScripts(this, container.settings.current().jsGuardEnabled)
                 WebNotificationBridge(
                     context = context,
@@ -1672,29 +1776,6 @@ private fun sharePage(context: Context, url: String, title: String, toast: (Stri
     }.onFailure { toast(context.getString(R.string.toast_share_failed)) }
 }
 
-private fun enqueueDownload(
-    context: Context,
-    url: String,
-    contentDisposition: String?,
-    mimeType: String?,
-): Boolean = runCatching {
-    if (!httpsOrHttp(url)) return false
-    val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-    val request = DownloadManager.Request(Uri.parse(url)).apply {
-        setMimeType(mimeType)
-        setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        setTitle(fileName)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-        } else {
-            setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
-        }
-    }
-    val manager = context.getSystemService(DownloadManager::class.java) ?: return false
-    manager.enqueue(request)
-    true
-}.getOrDefault(false)
-
 private fun exitFullscreen(state: BrowserState) {
     val callback = state.fullscreenCallback
     state.fullscreenView = null
@@ -1748,6 +1829,13 @@ private fun FullscreenVideoDialog(view: View, onClose: () -> Unit) {
         )
     }
 }
+
+private data class PendingDownload(
+    val url: String,
+    val suggestedName: String,
+    val mimeType: String?,
+    val refererUrl: String,
+)
 
 private data class FormLoginTarget(
     val url: String,

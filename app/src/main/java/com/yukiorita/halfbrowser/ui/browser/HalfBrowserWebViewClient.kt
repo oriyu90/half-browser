@@ -256,6 +256,13 @@ internal class HalfBrowserWebViewClient(
             suggestedUsername = if (allowAutoFill) saved?.username.orEmpty() else "",
             onProceed = { username, password, save ->
                 authAttempts.record(key)
+                // Session auth cache: lets the download engine reuse the
+                // sign-in the user just proved, even without ticking save.
+                if (allowAutoFill) {
+                    com.yukiorita.halfbrowser.data.SessionAuthCache.put(
+                        scheme, safeHost, port, safeRealm, username, password,
+                    )
+                }
                 if (save && allowAutoFill && username.isNotBlank()) {
                     val saved = container.credentials.save(
                         scheme,

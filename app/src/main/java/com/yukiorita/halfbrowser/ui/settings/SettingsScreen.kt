@@ -109,11 +109,11 @@ fun SettingsScreen(
     var credentials by remember { mutableStateOf(container.credentials.all()) }
     var credentialToDelete by remember { mutableStateOf<CredentialMeta?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    val webViewVersion = remember {
-        runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName }
-            .getOrNull()
-            .orEmpty()
+    val webViewPackage = remember {
+        runCatching { WebViewCompat.getCurrentWebViewPackage(context) }.getOrNull()
     }
+    val webViewVersion = webViewPackage?.versionName.orEmpty()
+    val webViewPackageName = webViewPackage?.packageName.orEmpty()
     val webViewMajor = remember(webViewVersion) {
         webViewVersion.substringBefore('.').toIntOrNull() ?: 0
     }
@@ -801,6 +801,9 @@ fun SettingsScreen(
                     if (tab == SettingsTab.VPN) {
                         item { VpnSettingsTab(container) }
                     }
+                    if (tab == SettingsTab.VNC) {
+                        item { VncSettingsTab(container) }
+                    }
                     if (tab == SettingsTab.BACKUP) {
                         item {
                             SettingsCard(title = stringResource(R.string.settings_section_backup)) {
@@ -847,6 +850,13 @@ fun SettingsScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
+                                        if (webViewPackageName.isNotBlank()) {
+                                            Text(
+                                                text = stringResource(R.string.settings_webview_package, webViewPackageName),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
                                 }
                                 Text(
@@ -859,18 +869,23 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                     )
+                                }
+                                if (webViewPackageName.isNotBlank()) {
+                                    // The engine is a shared OS component: the app cannot
+                                    // update it itself, so open the *actual* provider's
+                                    // store page (Chrome-provided WebViews included).
                                     TextButton(
                                         onClick = {
                                             val market = Intent(
                                                 Intent.ACTION_VIEW,
                                                 android.net.Uri.parse(
-                                                    "market://details?id=com.google.android.webview",
+                                                    "market://details?id=$webViewPackageName",
                                                 ),
                                             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             val web = Intent(
                                                 Intent.ACTION_VIEW,
                                                 android.net.Uri.parse(
-                                                    "https://play.google.com/store/apps/details?id=com.google.android.webview",
+                                                    "https://play.google.com/store/apps/details?id=$webViewPackageName",
                                                 ),
                                             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             val opened = runCatching { context.startActivity(market) }
@@ -879,7 +894,15 @@ fun SettingsScreen(
                                             }
                                         },
                                     ) {
-                                        Text(stringResource(R.string.settings_webview_update))
+                                        Text(
+                                            stringResource(
+                                                if (webViewMajor in 1..119) {
+                                                    R.string.settings_webview_update
+                                                } else {
+                                                    R.string.settings_webview_check_update
+                                                },
+                                            ),
+                                        )
                                     }
                                 }
                                 Text(
@@ -997,6 +1020,7 @@ enum class SettingsTab(val labelRes: Int) {
     NOTIFICATIONS(R.string.settings_tab_notifications),
     SECURITY(R.string.settings_tab_security),
     VPN(R.string.settings_tab_vpn),
+    VNC(R.string.settings_tab_vnc),
     BACKUP(R.string.settings_tab_backup),
     ABOUT(R.string.settings_tab_about),
 }

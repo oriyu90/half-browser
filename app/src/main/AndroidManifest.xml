@@ -59,6 +59,14 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name=".data.DownloadActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yukiorita.halfbrowser.DOWNLOAD_CANCEL" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
